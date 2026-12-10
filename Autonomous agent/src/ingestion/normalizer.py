@@ -14,18 +14,10 @@ class LogNormalizer:
         self.window = timedelta(seconds=deduplication_window_seconds)
 
     def _generate_signature(self, raw_log: Dict[str, Any]) -> str:
-        # Generate a unique hash for signature-based deduplication
-        # Use key fields: source, timestamp, user, ip, process/file, action
-        keys = [
-            str(raw_log.get("timestamp", "")),
-            str(raw_log.get("log_source", raw_log.get("source", ""))),
-            str(raw_log.get("username", raw_log.get("user", ""))),
-            str(raw_log.get("source_ip", raw_log.get("src_ip", ""))),
-            str(raw_log.get("action_type", raw_log.get("event_type", ""))),
-            str(raw_log.get("command_line", raw_log.get("cmd", "")))
-        ]
-        sig_string = "|".join(keys)
-        return hashlib.sha256(sig_string.encode("utf-8")).hexdigest()
+        # Hash the full record with stable key ordering; two events with the
+        # same actor and timestamp can still describe different observations.
+        serialized = json.dumps(raw_log, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
     def _cleanup_cache(self, now: datetime):
         # Remove expired cache entries to prevent memory growth
@@ -37,17 +29,12 @@ class LogNormalizer:
         now = datetime.utcnow()
         self._cleanup_cache(now)
 
-        # 1. Deduplication Check
-        sig = self._generate_signature(raw_log)
-        if sig in self.dedup_cache:
-            # Event is a duplicate within the sliding window
-            logger.debug("Deduplicated event", signature=sig)
-            return None
-        
-        # Add to cache with expiry
-        self.dedup_cache[sig] = now + self.window
-
         try:
+            sig = self._generate_signature(raw_log)
+            if sig in self.dedup_cache:
+                logger.debug("Deduplicated event", signature=sig)
+                return None
+
             # 2. Field mapping & normalization
             log_source = raw_log.get("log_source", raw_log.get("source", "unknown"))
             severity = raw_log.get("severity", "INFO").upper()
@@ -112,6 +99,7 @@ class LogNormalizer:
                 status=status,
                 raw_log=raw_string
             )
+            self.dedup_cache[sig] = now + self.window
             return event
 
         except Exception as e:
