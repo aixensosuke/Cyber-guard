@@ -21,6 +21,16 @@ python -m pytest -q
 
 The demo uses synthetic inputs and generates local output. SQLite is the fallback when Elasticsearch is unavailable. Local Ollama is optional; a template-based fallback is included. Installing dependencies or downloading optional models and images can require an internet connection.
 
+## Open the dashboard locally
+
+From the same project directory and virtual environment:
+
+```sh
+python dashboard/server.py
+```
+
+Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The dashboard listens only on your own computer and can open before the demo has generated any incidents. Run the synthetic pipeline first if you want to see demo results.
+
 ## Project layout
 
 - `src/ingestion/`: event normalization and schema

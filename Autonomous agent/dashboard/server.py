@@ -180,6 +180,6 @@ def serve_dashboard():
 if __name__ == "__main__":
     print("\n" + "=" * 60)
     print("  CyberGuard-IR Analyst Dashboard")
-    print("  http://localhost:8080")
+    print("  http://127.0.0.1:8080")
     print("=" * 60 + "\n")
-    uvicorn.run(app, host="0.0.0.0", port=8080, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=8080, log_level="warning")
