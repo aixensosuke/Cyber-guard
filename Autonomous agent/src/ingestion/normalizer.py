@@ -100,7 +100,7 @@ class LogNormalizer:
             return event
 
         except Exception as e:
-            logger.error("Failed to normalize raw log", error=str(e), raw_log=raw_log)
+            logger.error("Failed to normalize raw log", error_type=type(e).__name__)
             return None
 
     def normalize_batch(self, raw_logs: List[Dict[str, Any]]) -> List[CanonicalEvent]:
