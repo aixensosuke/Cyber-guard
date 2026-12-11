@@ -1,6 +1,9 @@
 """CyberGuard-IR System Health Check"""
-import sys, os, json, glob
-sys.path.insert(0, 'd:/Autonomous agent')
+import json
+from contextlib import closing
+from pathlib import Path
+
+PROJECT_DIR = Path(__file__).resolve().parent
 
 results = {}
 
@@ -24,8 +27,8 @@ except Exception as e:
 # 2. Ollama
 try:
     import urllib.request
-    r = urllib.request.urlopen('http://localhost:11434/api/tags', timeout=5)
-    data = json.loads(r.read())
+    with urllib.request.urlopen('http://localhost:11434/api/tags', timeout=5) as response:
+        data = json.load(response)
     models = [m['name'] for m in data.get('models', [])]
     results['ollama'] = ('OK', f'models={models}')
 except Exception as e:
@@ -34,14 +37,12 @@ except Exception as e:
 # 3. SQLite fallback DB
 try:
     import sqlite3
-    db = 'd:/Autonomous agent/cyberguard.db'
-    if os.path.exists(db):
-        conn = sqlite3.connect(db)
-        cur  = conn.cursor()
-        cur.execute('SELECT COUNT(*) FROM events');    ev  = cur.fetchone()[0]
-        cur.execute('SELECT COUNT(*) FROM incidents'); inc = cur.fetchone()[0]
-        cur.execute('SELECT COUNT(*) FROM playbooks'); pb  = cur.fetchone()[0]
-        conn.close()
+    db = PROJECT_DIR / "cyberguard.db"
+    if db.is_file():
+        with closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)) as conn:
+            ev = conn.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            inc = conn.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
+            pb = conn.execute("SELECT COUNT(*) FROM playbooks").fetchone()[0]
         results['sqlite'] = ('OK', f'events={ev}, incidents={inc}, playbooks={pb}')
     else:
         results['sqlite'] = ('WARN', 'DB file not found (normal if ES is primary)')
@@ -50,15 +51,15 @@ except Exception as e:
 
 # 4. Playbook markdown files
 try:
-    files = glob.glob('d:/Autonomous agent/playbooks/*.md')
+    files = list((PROJECT_DIR / 'playbooks').glob('*.md'))
     results['playbooks_dir'] = ('OK', f'{len(files)} markdown files on disk')
 except Exception as e:
     results['playbooks_dir'] = ('FAIL', str(e))
 
 # 5. Dashboard API
 try:
-    r    = urllib.request.urlopen('http://localhost:8080/api/stats', timeout=5)
-    data = json.loads(r.read())
+    with urllib.request.urlopen('http://localhost:8080/api/stats', timeout=5) as response:
+        data = json.load(response)
     results['dashboard_api'] = ('OK', f'incidents={data["total_incidents"]}, backend={data["persistence_backend"]}')
 except Exception as e:
     results['dashboard_api'] = ('FAIL', str(e))
@@ -79,10 +80,10 @@ except Exception as e:
 
 # 7. Audit log
 try:
-    log = 'd:/Autonomous agent/cyberguard.audit.log'
-    if os.path.exists(log):
-        size = os.path.getsize(log)
-        with open(log) as f:
+    log = PROJECT_DIR / "cyberguard.audit.log"
+    if log.is_file():
+        size = log.stat().st_size
+        with log.open(encoding="utf-8", errors="replace") as f:
             lines = sum(1 for _ in f)
         results['audit_log'] = ('OK', f'{lines} entries, {round(size/1024,1)} KB')
     else:
