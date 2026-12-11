@@ -1,7 +1,7 @@
 import hashlib
 from typing import Dict, Any, List, Optional
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from src.ingestion.schema import CanonicalEvent
 from src.utils.logging import get_logger
 
@@ -26,7 +26,7 @@ class LogNormalizer:
             del self.dedup_cache[k]
 
     def normalize(self, raw_log: Dict[str, Any]) -> Optional[CanonicalEvent]:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         self._cleanup_cache(now)
 
         try:
@@ -39,23 +39,20 @@ class LogNormalizer:
             log_source = raw_log.get("log_source", raw_log.get("source", "unknown"))
             severity = raw_log.get("severity", "INFO").upper()
             
-            # Extract timestamp or default to ISO now
+            # Treat timezone-less values as UTC and use one sortable format.
             timestamp_raw = raw_log.get("timestamp")
-            if timestamp_raw:
-                try:
-                    # Validate timestamp format or parse it
-                    if isinstance(timestamp_raw, str):
-                        dt = datetime.fromisoformat(timestamp_raw.replace("Z", "+00:00"))
-                    elif isinstance(timestamp_raw, (int, float)):
-                        dt = datetime.utcfromtimestamp(timestamp_raw)
-                    else:
-                        dt = datetime.utcnow()
-                except Exception:
-                    dt = datetime.utcnow()
-            else:
-                dt = datetime.utcnow()
-            
-            timestamp = dt.isoformat()
+            try:
+                if isinstance(timestamp_raw, str):
+                    dt = datetime.fromisoformat(timestamp_raw.replace("Z", "+00:00"))
+                elif type(timestamp_raw) in (int, float):
+                    dt = datetime.fromtimestamp(timestamp_raw, tz=timezone.utc)
+                else:
+                    dt = now
+            except (ValueError, OverflowError, OSError):
+                dt = now
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            timestamp = dt.astimezone(timezone.utc).isoformat(timespec="microseconds")
 
             # Map vendor-specific fields to canonical ones
             username = raw_log.get("username") or raw_log.get("user") or raw_log.get("ActorUsername")
