@@ -4,7 +4,6 @@ Serves the dashboard UI and exposes REST endpoints backed by Elasticsearch (SQLi
 """
 import json
 import sqlite3
-import os
 import sys
 from pathlib import Path
 from typing import List, Dict, Any, Optional
@@ -13,8 +12,7 @@ from typing import List, Dict, Any, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse
 import uvicorn
 
 from src.config import Config
@@ -37,6 +35,30 @@ def _get_es_client():
     return None
 
 
+def _sqlite_rows(table: str, query: str, params=()) -> List[sqlite3.Row]:
+    db_path = Path(Config.SQLITE_PATH)
+    if not db_path.is_file():
+        return []
+
+    # Read-only mode avoids creating an empty file if storage disappears
+    # between the existence check and connecting.
+    try:
+        conn = sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True)
+    except sqlite3.OperationalError:
+        if not db_path.is_file():
+            return []
+        raise
+
+    try:
+        conn.row_factory = sqlite3.Row
+        present = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)
+        ).fetchone()
+        return conn.execute(query, params).fetchall() if present else []
+    finally:
+        conn.close()
+
+
 def get_incidents() -> List[Dict[str, Any]]:
     es = _get_es_client()
     if es:
@@ -51,15 +73,7 @@ def get_incidents() -> List[Dict[str, Any]]:
             logger.error("ES incidents query failed", error=str(e))
 
     # SQLite fallback
-    db_path = Config.SQLITE_PATH
-    if not os.path.exists(db_path):
-        return []
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM incidents ORDER BY cfr_score DESC")
-    rows = cur.fetchall()
-    conn.close()
+    rows = _sqlite_rows("incidents", "SELECT * FROM incidents ORDER BY cfr_score DESC")
     results = []
     for r in rows:
         d = dict(r)
@@ -91,16 +105,11 @@ def get_playbook(incident_id: str) -> Optional[Dict[str, Any]]:
             logger.error("ES playbook query failed", error=str(e))
 
     # SQLite fallback
-    db_path = Config.SQLITE_PATH
-    if not os.path.exists(db_path):
-        return None
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM playbooks WHERE incident_id = ? LIMIT 1", (incident_id,))
-    row = cur.fetchone()
-    conn.close()
-    if row:
+    rows = _sqlite_rows(
+        "playbooks", "SELECT * FROM playbooks WHERE incident_id = ? LIMIT 1", (incident_id,)
+    )
+    if rows:
+        row = rows[0]
         d = dict(row)
         try:
             d["mitigation_actions"] = json.loads(d.get("mitigation_actions", "[]"))
@@ -129,13 +138,9 @@ def get_stats() -> Dict[str, Any]:
         except Exception:
             pass
     else:
-        db_path = Config.SQLITE_PATH
-        if os.path.exists(db_path):
-            conn = sqlite3.connect(db_path)
-            cur = conn.cursor()
-            cur.execute("SELECT COUNT(*) FROM events")
-            event_count = cur.fetchone()[0]
-            conn.close()
+        rows = _sqlite_rows("events", "SELECT COUNT(*) FROM events")
+        if rows:
+            event_count = rows[0][0]
 
     return {
         "total_incidents": total,

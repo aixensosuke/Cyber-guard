@@ -1,4 +1,7 @@
 """Offline smoke coverage for the local dashboard."""
+import sqlite3
+from contextlib import closing
+
 from fastapi.testclient import TestClient
 
 from dashboard import server
@@ -21,3 +24,25 @@ def test_dashboard_starts_without_a_database(monkeypatch, tmp_path):
         assert incidents.status_code == 200
         assert incidents.json() == []
         assert client.get("/api/incidents/demo-missing/playbook").status_code == 404
+
+
+def test_dashboard_handles_uninitialized_sqlite(monkeypatch, tmp_path):
+    db_path = tmp_path / "new storage #1.db"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute("CREATE TABLE metadata (stub INTEGER)")
+    monkeypatch.setattr(server, "_get_es_client", lambda: None)
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+
+    with TestClient(server.app) as client:
+        incidents = client.get("/api/incidents")
+        assert incidents.status_code == 200
+        assert incidents.json() == []
+        stats = client.get("/api/stats")
+        assert stats.status_code == 200
+        assert stats.json()["total_incidents"] == 0
+        assert stats.json()["total_events"] == 0
+        assert client.get("/api/incidents/demo-missing/playbook").status_code == 404
+
+    with closing(sqlite3.connect(db_path)) as db:
+        tables = db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        assert tables == [("metadata",)]
