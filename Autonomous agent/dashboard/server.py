@@ -3,6 +3,7 @@ CyberGuard-IR Analyst Dashboard — FastAPI Backend
 Serves the dashboard UI and exposes REST endpoints backed by Elasticsearch (SQLite fallback).
 """
 import json
+import math
 import sqlite3
 import sys
 from pathlib import Path
@@ -122,7 +123,12 @@ def get_playbook(incident_id: str) -> Optional[Dict[str, Any]]:
 def get_stats() -> Dict[str, Any]:
     incidents = get_incidents()
     total = len(incidents)
-    avg_cfr = round(sum(i.get("cfr_score", 0) for i in incidents) / total, 2) if total else 0
+    scores = [inc.get("cfr_score") for inc in incidents]
+    valid_scores = [
+        score for score in scores
+        if type(score) in (float, int) and math.isfinite(score)
+    ]
+    avg_cfr = round(sum(valid_scores) / len(valid_scores), 2) if valid_scores else 0
     stages = {}
     for inc in incidents:
         stage = inc.get("highest_mitre_stage", "Unknown")
@@ -130,17 +136,14 @@ def get_stats() -> Dict[str, Any]:
 
     # Event count
     es = _get_es_client()
-    event_count = 0
-    if es:
-        try:
-            res = es.count(index="cg-events")
-            event_count = res["count"]
-        except Exception:
-            pass
-    else:
+    try:
+        event_count = es.count(index="cg-events")["count"] if es else None
+    except Exception:
+        event_count = None
+
+    if event_count is None:
         rows = _sqlite_rows("events", "SELECT COUNT(*) FROM events")
-        if rows:
-            event_count = rows[0][0]
+        event_count = rows[0][0] if rows else 0
 
     return {
         "total_incidents": total,

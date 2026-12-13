@@ -46,3 +46,45 @@ def test_dashboard_handles_uninitialized_sqlite(monkeypatch, tmp_path):
     with closing(sqlite3.connect(db_path)) as db:
         tables = db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
         assert tables == [("metadata",)]
+
+
+def test_dashboard_stats_falls_back_only_when_index_is_unavailable(monkeypatch, tmp_path):
+    db_path = tmp_path / "events.db"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute("CREATE TABLE events (id INTEGER)")
+        db.executemany("INSERT INTO events VALUES (?)", [(1,), (2,)])
+        db.commit()
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+
+    class FakeElasticsearch:
+        fail_count = True
+
+        def search(self, **kwargs):
+            return {"hits": {"hits": []}}
+
+        def count(self, **kwargs):
+            if self.fail_count:
+                raise RuntimeError("Event index unavailable")
+            return {"count": 0}
+
+    es = FakeElasticsearch()
+    monkeypatch.setattr(server, "_get_es_client", lambda: es)
+    with TestClient(server.app) as client:
+        assert client.get("/api/stats").json()["total_events"] == 2
+        es.fail_count = False
+        assert client.get("/api/stats").json()["total_events"] == 0
+
+
+def test_dashboard_stats_skips_unscored_incidents(monkeypatch, tmp_path):
+    db_path = tmp_path / "incidents.db"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute("CREATE TABLE incidents (cfr_score REAL)")
+        db.executemany("INSERT INTO incidents VALUES (?)", [(0.8,), (None,), (0.4,), (float("inf"),)])
+        db.commit()
+    monkeypatch.setattr(server, "_get_es_client", lambda: None)
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+    with TestClient(server.app) as client:
+        response = client.get("/api/stats")
+        assert response.status_code == 200
+        assert response.json()["total_incidents"] == 4
+        assert response.json()["avg_cfr_score"] == 0.6
