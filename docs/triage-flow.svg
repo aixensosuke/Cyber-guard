@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="276" viewBox="0 0 900 276" role="img" aria-labelledby="title desc">
+  <title id="title">CyberGuard-IR synthetic triage workflow</title>
+  <desc id="desc">Three stages: normalize and score synthetic events, group and rank related signals, and present playbooks for analyst review. All response actions are simulated.</desc>
+  <rect width="900" height="276" rx="20" fill="#101d32"/>
+  <text x="34" y="52" font-family="sans-serif" font-size="29" font-weight="700" fill="#ffffff">From event stream to analyst review</text>
+  <text x="34" y="80" font-family="sans-serif" font-size="15" fill="#b9c8dd">SYNTHETIC WORKFLOW · ILLUSTRATION</text>
+  <g fill="#20334f" stroke="#6d88b1">
+    <rect x="34" y="104" width="250" height="118" rx="13"/>
+    <rect x="324" y="104" width="250" height="118" rx="13"/>
+    <rect x="614" y="104" width="250" height="118" rx="13"/>
+  </g>
+  <g fill="none" stroke="#9fe4dd" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M292 163h24m-7-7 7 7-7 7"/>
+    <path d="M582 163h24m-7-7 7 7-7 7"/>
+  </g>
+  <g font-family="sans-serif" font-size="19" font-weight="700" fill="#ffffff">
+    <text x="51" y="142">1. Normalize and score</text>
+    <text x="341" y="142">2. Group and rank</text>
+    <text x="631" y="142">3. Review locally</text>
+  </g>
+  <g font-family="sans-serif" font-size="15" fill="#d8e4f4">
+    <text x="51" y="174">Convert synthetic records</text>
+    <text x="51" y="197">and flag unusual behavior.</text>
+    <text x="341" y="174">Group related signals and</text>
+    <text x="341" y="197">rank incidents for review.</text>
+    <text x="631" y="174">Read local results and assess</text>
+    <text x="631" y="197">suggested playbooks.</text>
+    <text x="34" y="253">No real telemetry. No live containment actions.</text>
+  </g>
+</svg>
