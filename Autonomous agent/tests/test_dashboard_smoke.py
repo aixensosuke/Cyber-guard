@@ -88,3 +88,33 @@ def test_dashboard_stats_skips_unscored_incidents(monkeypatch, tmp_path):
         assert response.status_code == 200
         assert response.json()["total_incidents"] == 4
         assert response.json()["avg_cfr_score"] == 0.6
+
+
+
+def test_dashboard_serves_the_requested_sqlite_playbook(monkeypatch, tmp_path):
+    db_path = tmp_path / "playbooks.db"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute(
+            "CREATE TABLE playbooks (incident_id TEXT, mitigation_actions TEXT)"
+        )
+        db.executemany(
+            "INSERT INTO playbooks VALUES (?, ?)",
+            [
+                ("demo-first", '["Review synthetic alert"]'),
+                ("demo-second", '["Record analyst decision"]'),
+            ],
+        )
+        db.commit()
+    monkeypatch.setattr(server, "_get_es_client", lambda: None)
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+
+    with TestClient(server.app) as client:
+        response = client.get("/api/incidents/demo-second/playbook")
+        assert response.status_code == 200
+        assert response.json() == {
+            "incident_id": "demo-second",
+            "mitigation_actions": ["Record analyst decision"],
+        }
+        missing = client.get("/api/incidents/demo-missing/playbook")
+        assert missing.status_code == 404
+        assert missing.json() == {"detail": "Playbook not found"}
