@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CyberGuard-IR | Analyst Dashboard</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <style>
@@ -57,7 +55,7 @@
       background-image: var(--bg-mesh);
       background-attachment: fixed;
       color: var(--text);
-      font-family: 'Inter', sans-serif;
+      font-family: system-ui, sans-serif;
       font-size: 13.5px;
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
@@ -135,7 +133,7 @@
     }
 
     .clock-display {
-      font-family: 'JetBrains Mono', monospace; font-size: 11.5px;
+      font-family: ui-monospace, monospace; font-size: 11.5px;
       color: var(--text-muted); letter-spacing: .3px;
     }
     .backend-badge {
@@ -242,7 +240,7 @@
 
     .inc-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; }
     .inc-id {
-      font-family: 'JetBrains Mono', monospace; font-size: 12.5px; font-weight: 500;
+      font-family: ui-monospace, monospace; font-size: 12.5px; font-weight: 500;
       color: var(--cyan); letter-spacing: .2px;
     }
     .inc-time { font-size: 10px; color: var(--text-muted); }
@@ -318,7 +316,7 @@
     .playbook-wrap strong { color: var(--text); font-weight: 600; }
     .playbook-wrap hr { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
     .playbook-wrap code {
-      font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      font-family: ui-monospace, monospace; font-size: 11px;
       background: rgba(56,189,248,.08); border: 1px solid rgba(56,189,248,.15);
       border-radius: 5px; padding: 1px 6px; color: var(--cyan);
     }
@@ -345,7 +343,7 @@
       -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
     .cfr-hero-label { font-size: 14px; color: var(--text-dim); margin-top: 4px; }
-    .cfr-hero-id { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted); margin-top: 8px; }
+    .cfr-hero-id { font-family: ui-monospace, monospace; font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 
     .breakdown-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-bottom: 28px; }
     .breakdown-card {
@@ -373,7 +371,7 @@
     }
     .evidence-table td {
       padding: 11px 16px; border-bottom: 1px solid rgba(255,255,255,.04);
-      color: var(--text-dim); font-family: 'JetBrains Mono', monospace; font-size: 11px;
+      color: var(--text-dim); font-family: ui-monospace, monospace; font-size: 11px;
     }
     .evidence-table tr:last-child td { border-bottom: none; }
     .evidence-table tr:hover td { background: var(--glass); }
@@ -381,7 +379,7 @@
 
     .sev-chip {
       padding: 2px 8px; border-radius: 5px; font-size: 9.5px; font-weight: 700;
-      letter-spacing: .5px; display: inline-block; font-family: 'Inter', sans-serif;
+      letter-spacing: .5px; display: inline-block; font-family: system-ui, sans-serif;
     }
     .sev-INFO     { background: rgba(56,189,248,.1);  color: var(--cyan); }
     .sev-WARNING  { background: rgba(251,191,36,.1);  color: var(--amber); }
