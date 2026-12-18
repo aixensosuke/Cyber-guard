@@ -410,7 +410,7 @@
     <div class="header-right">
       <div class="status-pill"><div class="pulse-dot"></div>Pipeline Active</div>
       <span class="clock-display" id="clock"></span>
-      <span class="backend-badge" id="backend-badge">—</span>
+      <span class="backend-badge" id="backend-badge" role="status">—</span>
     </div>
   </header>
 
@@ -503,16 +503,24 @@ let incidents = [], selectedId = null, cfrChart = null;
 
 // ── Stats ──────────────────────────────────────────────────────────────────
 async function loadStats() {
+  const badge = document.getElementById('backend-badge');
   try {
-    const s = await fetch('/api/stats').then(r => r.json());
+    const response = await fetch('/api/stats');
+    if (!response.ok) throw new Error('Unable to load stats');
+    const s = await response.json();
     document.getElementById('stat-incidents').textContent = s.total_incidents;
     document.getElementById('stat-cfr').textContent = s.avg_cfr_score.toFixed(2);
     document.getElementById('stat-events').textContent = Number(s.total_events).toLocaleString();
     document.getElementById('stat-stages').textContent = Object.keys(s.mitre_stage_counts).length;
-    const badge = document.getElementById('backend-badge');
     badge.textContent = s.persistence_backend;
     badge.className = 'backend-badge' + (s.persistence_backend === 'Elasticsearch' ? ' es' : '');
-  } catch(e) {}
+  } catch {
+    for (const id of ['stat-incidents', 'stat-cfr', 'stat-events', 'stat-stages']) {
+      document.getElementById(id).textContent = '—';
+    }
+    badge.textContent = 'Stats unavailable';
+    badge.className = 'backend-badge';
+  }
 }
 
 // ── Incidents ──────────────────────────────────────────────────────────────
