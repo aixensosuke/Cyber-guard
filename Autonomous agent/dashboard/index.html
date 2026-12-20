@@ -307,6 +307,7 @@
       border-radius: var(--radius-lg); padding: 36px 40px;
       backdrop-filter: blur(10px); line-height: 1.8;
     }
+    .playbook-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
     .playbook-wrap h1 { font-size: 22px; font-weight: 800; margin-bottom: 10px; background: linear-gradient(90deg, var(--cyan), var(--violet)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
     .playbook-wrap h2 { font-size: 15px; font-weight: 700; margin: 28px 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); color: var(--text); }
     .playbook-wrap h3 { font-size: 13px; font-weight: 600; margin: 18px 0 7px; color: var(--text-dim); }
@@ -587,8 +588,15 @@ async function selectIncident(id) {
     if (res.ok) {
       const pb = await res.json();
       const md = pb.playbook_content || '_No playbook content._';
-      document.getElementById('tab-playbook').innerHTML =
-        `<div class="playbook-wrap">${marked.parse(md)}</div>`;
+      const panel = document.getElementById('tab-playbook');
+      if (typeof globalThis.marked?.parse === 'function') {
+        panel.innerHTML = `<div class="playbook-wrap">${globalThis.marked.parse(md)}</div>`;
+      } else {
+        const fallback = document.createElement('div');
+        fallback.className = 'playbook-wrap playbook-plain';
+        fallback.textContent = md;
+        panel.replaceChildren(fallback);
+      }
     } else {
       document.getElementById('tab-playbook').innerHTML =
         `<div class="playbook-wrap" style="color:var(--text-muted)">No playbook generated for this incident yet.</div>`;
@@ -623,6 +631,9 @@ function renderCFR(inc) {
       </div>`;
   }).join('');
 
+  const hasRadar = typeof globalThis.Chart === 'function';
+  if (cfrChart) { cfrChart.destroy(); cfrChart = null; }
+
   document.getElementById('tab-cfr').innerHTML = `
     <div class="cfr-hero">
       <div class="cfr-hero-score">${score.toFixed(2)}</div>
@@ -630,14 +641,14 @@ function renderCFR(inc) {
       <div class="cfr-hero-id">${inc.incident_id} &nbsp;·&nbsp; ${inc.highest_mitre_stage || 'Unknown'} stage &nbsp;·&nbsp; ${(inc.entities||[]).length} entities</div>
     </div>
     <div class="breakdown-grid">${cards}</div>
-    <div class="chart-card">
+    ${hasRadar ? `<div class="chart-card">
       <div class="chart-title">Score Component Radar</div>
       <canvas id="radarChart" height="100"></canvas>
-    </div>`;
+    </div>` : ''}`;
 
-  if (cfrChart) { cfrChart.destroy(); cfrChart = null; }
+  if (!hasRadar) return;
   const ctx = document.getElementById('radarChart').getContext('2d');
-  cfrChart = new Chart(ctx, {
+  cfrChart = new globalThis.Chart(ctx, {
     type: 'radar',
     data: {
       labels: fields.map(f => f.label),

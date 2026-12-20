@@ -31,9 +31,11 @@ python dashboard/server.py
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The dashboard listens only on your own computer and can open before the demo has generated any incidents. Run the synthetic pipeline first if you want to see demo results.
 
-## Run the dashboard JavaScript regression test
+When browser libraries cannot load, incident evidence and numeric score cards remain visible, and the playbook is shown as plain text instead of formatted Markdown. The radar chart is optional.
 
-With Node.js 20+ installed, run `node --test tests/dashboard_stats.test.cjs` from this directory. The test runs the actual dashboard script with fake API responses and no network or browser.
+## Run the dashboard JavaScript regression tests
+
+With Node.js 20+ installed, run `node --test tests/dashboard_*.test.cjs` from this directory. The tests run the actual dashboard script with fake API responses, including incident selection without CDN libraries.
 
 ## Project layout
 
