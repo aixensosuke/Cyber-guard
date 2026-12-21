@@ -572,7 +572,10 @@ function renderList() {
 }
 
 // ── Select incident ────────────────────────────────────────────────────────
+let playbookRequest = 0;
+
 async function selectIncident(id) {
+  const request = ++playbookRequest;
   selectedId = id;
   renderList();
   const inc = incidents.find(i => i.incident_id === id);
@@ -584,9 +587,11 @@ async function selectIncident(id) {
   // Playbook
   document.getElementById('tab-playbook').innerHTML = `<div class="spinner"></div>`;
   try {
-    const res = await fetch(`/api/incidents/${id}/playbook`);
+    const res = await fetch(`/api/incidents/${encodeURIComponent(id)}/playbook`);
+    if (request !== playbookRequest) return;
     if (res.ok) {
       const pb = await res.json();
+      if (request !== playbookRequest) return;
       const md = pb.playbook_content || '_No playbook content._';
       const panel = document.getElementById('tab-playbook');
       if (typeof globalThis.marked?.parse === 'function') {
@@ -602,8 +607,8 @@ async function selectIncident(id) {
         `<div class="playbook-wrap" style="color:var(--text-muted)">No playbook generated for this incident yet.</div>`;
     }
   } catch(e) {
-    document.getElementById('tab-playbook').innerHTML =
-      `<div style="color:var(--rose);padding:20px">Error loading playbook: ${e.message}</div>`;
+    if (request !== playbookRequest) return;
+    document.getElementById('tab-playbook').textContent = 'Could not load the playbook.';
   }
 }
 
