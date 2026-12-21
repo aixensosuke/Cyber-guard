@@ -7,7 +7,7 @@ import math
 import sqlite3
 import sys
 from pathlib import Path
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -60,8 +60,7 @@ def _sqlite_rows(table: str, query: str, params=()) -> List[sqlite3.Row]:
         conn.close()
 
 
-def get_incidents() -> List[Dict[str, Any]]:
-    es = _get_es_client()
+def _load_incidents(es) -> Tuple[List[Dict[str, Any]], str]:
     if es:
         try:
             res = es.search(
@@ -69,7 +68,7 @@ def get_incidents() -> List[Dict[str, Any]]:
                 body={"query": {"match_all": {}}, "size": 100,
                       "sort": [{"cfr_score": {"order": "desc"}}]}
             )
-            return [h["_source"] for h in res["hits"]["hits"]]
+            return [h["_source"] for h in res["hits"]["hits"]], "Elasticsearch"
         except Exception as e:
             logger.error("ES incidents query failed", error=str(e))
 
@@ -88,7 +87,12 @@ def get_incidents() -> List[Dict[str, Any]]:
         except Exception:
             pass
         results.append(d)
-    return results
+    return results, "SQLite"
+
+
+def get_incidents() -> List[Dict[str, Any]]:
+    incidents, _ = _load_incidents(_get_es_client())
+    return incidents
 
 
 def get_playbook(incident_id: str) -> Optional[Dict[str, Any]]:
@@ -121,7 +125,8 @@ def get_playbook(incident_id: str) -> Optional[Dict[str, Any]]:
 
 
 def get_stats() -> Dict[str, Any]:
-    incidents = get_incidents()
+    es = _get_es_client()
+    incidents, incident_backend = _load_incidents(es)
     total = len(incidents)
     scores = [inc.get("cfr_score") for inc in incidents]
     valid_scores = [
@@ -134,14 +139,15 @@ def get_stats() -> Dict[str, Any]:
         stage = inc.get("highest_mitre_stage", "Unknown")
         stages[stage] = stages.get(stage, 0) + 1
 
-    # Event count
-    es = _get_es_client()
+    # Event data may fall back independently from the incident index.
+    event_backend = "Elasticsearch"
     try:
         event_count = es.count(index="cg-events")["count"] if es else None
     except Exception:
         event_count = None
 
     if event_count is None:
+        event_backend = "SQLite"
         rows = _sqlite_rows("events", "SELECT COUNT(*) FROM events")
         event_count = rows[0][0] if rows else 0
 
@@ -150,7 +156,9 @@ def get_stats() -> Dict[str, Any]:
         "avg_cfr_score": avg_cfr,
         "total_events": event_count,
         "mitre_stage_counts": stages,
-        "persistence_backend": "Elasticsearch" if es else "SQLite"
+        "persistence_backend": (
+            incident_backend if incident_backend == event_backend else "Elasticsearch + SQLite"
+        )
     }
 
 

@@ -58,8 +58,11 @@ def test_dashboard_stats_falls_back_only_when_index_is_unavailable(monkeypatch, 
 
     class FakeElasticsearch:
         fail_count = True
+        fail_search = False
 
         def search(self, **kwargs):
+            if self.fail_search:
+                raise RuntimeError("Incident index unavailable")
             return {"hits": {"hits": []}}
 
         def count(self, **kwargs):
@@ -70,9 +73,19 @@ def test_dashboard_stats_falls_back_only_when_index_is_unavailable(monkeypatch, 
     es = FakeElasticsearch()
     monkeypatch.setattr(server, "_get_es_client", lambda: es)
     with TestClient(server.app) as client:
-        assert client.get("/api/stats").json()["total_events"] == 2
+        mixed = client.get("/api/stats").json()
+        assert mixed["total_events"] == 2
+        assert mixed["persistence_backend"] == "Elasticsearch + SQLite"
+
         es.fail_count = False
-        assert client.get("/api/stats").json()["total_events"] == 0
+        elasticsearch = client.get("/api/stats").json()
+        assert elasticsearch["total_events"] == 0
+        assert elasticsearch["persistence_backend"] == "Elasticsearch"
+
+        es.fail_search = True
+        assert client.get("/api/stats").json()["persistence_backend"] == "Elasticsearch + SQLite"
+        es.fail_count = True
+        assert client.get("/api/stats").json()["persistence_backend"] == "SQLite"
 
 
 def test_dashboard_stats_skips_unscored_incidents(monkeypatch, tmp_path):
