@@ -525,12 +525,23 @@ async function loadStats() {
 }
 
 // ── Incidents ──────────────────────────────────────────────────────────────
+let incidentRefreshGeneration = 0;
+
 async function loadIncidents() {
+  const generation = ++incidentRefreshGeneration;
   try {
-    incidents = await fetch('/api/incidents').then(r => r.json());
+    const response = await fetch('/api/incidents');
+    if (!response.ok) throw new Error('Unable to load incidents');
+    const next = await response.json();
+    if (!Array.isArray(next)) throw new Error('Expected incident list');
+    if (generation !== incidentRefreshGeneration) return;
+    incidents = next;
     renderList();
     document.getElementById('inc-count').textContent = incidents.length;
-  } catch(e) {
+  } catch {
+    if (generation !== incidentRefreshGeneration) return;
+    incidents = [];
+    document.getElementById('inc-count').textContent = '—';
     document.getElementById('incident-list').innerHTML =
       `<div style="padding:24px;color:var(--rose);font-size:12px">Failed to load incidents.</div>`;
   }
