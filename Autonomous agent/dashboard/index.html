@@ -498,6 +498,12 @@ setInterval(tick, 1000); tick();
 // ── Colour helpers ─────────────────────────────────────────────────────────
 function cfrColor(s) { return s >= 7 ? '#f87171' : s >= 4 ? '#fbbf24' : '#34d399'; }
 function cfrLabel(s) { return s >= 7 ? 'CRITICAL' : s >= 4 ? 'HIGH' : s >= 2 ? 'MEDIUM' : 'LOW'; }
+// Incident metadata is text, including values that look like markup.
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[ch]);
+}
 
 // ── State ──────────────────────────────────────────────────────────────────
 let incidents = [], selectedId = null, cfrChart = null;
@@ -564,9 +570,9 @@ function renderList() {
       : '';
     const active = inc.incident_id === selectedId ? 'active' : '';
     return `
-      <div class="incident-card ${active}" onclick="selectIncident('${inc.incident_id}')">
+      <div class="incident-card ${active}" data-incident-id="${escapeHTML(inc.incident_id)}">
         <div class="inc-top">
-          <div class="inc-id">${inc.incident_id}</div>
+          <div class="inc-id">${escapeHTML(inc.incident_id)}</div>
           <div class="inc-time">${ts}</div>
         </div>
         <div class="cfr-row">
@@ -575,11 +581,14 @@ function renderList() {
           <div class="cfr-num" style="color:${color}">${cfr.toFixed(2)}</div>
         </div>
         <div class="tag-row">
-          <span class="tag tag-mitre">⚔️ ${stage}</span>
-          ${ents.map(e => `<span class="tag tag-entity">${e}</span>`).join('')}
+          <span class="tag tag-mitre">⚔️ ${escapeHTML(stage)}</span>
+          ${ents.map(e => `<span class="tag tag-entity">${escapeHTML(e)}</span>`).join('')}
         </div>
       </div>`;
   }).join('');
+  document.querySelectorAll('#incident-list .incident-card').forEach(card => {
+    card.addEventListener('click', () => selectIncident(card.dataset.incidentId));
+  });
 }
 
 // ── Select incident ────────────────────────────────────────────────────────
@@ -654,7 +663,7 @@ function renderCFR(inc) {
     <div class="cfr-hero">
       <div class="cfr-hero-score">${score.toFixed(2)}</div>
       <div class="cfr-hero-label" style="color:${color}">CFR Score — ${cfrLabel(score)} severity</div>
-      <div class="cfr-hero-id">${inc.incident_id} &nbsp;·&nbsp; ${inc.highest_mitre_stage || 'Unknown'} stage &nbsp;·&nbsp; ${(inc.entities||[]).length} entities</div>
+      <div class="cfr-hero-id">${escapeHTML(inc.incident_id)} &nbsp;·&nbsp; ${escapeHTML(inc.highest_mitre_stage || 'Unknown')} stage &nbsp;·&nbsp; ${(inc.entities||[]).length} entities</div>
     </div>
     <div class="breakdown-grid">${cards}</div>
     ${hasRadar ? `<div class="chart-card">
@@ -706,16 +715,17 @@ function renderEvidence(inc) {
   const rows = events.map(e => {
     const ts    = e.timestamp ? new Date(e.timestamp).toLocaleString('en-GB') : '—';
     const sev   = e.severity || 'INFO';
+    const sevClass = ['INFO', 'WARNING', 'ERROR', 'CRITICAL'].includes(sev) ? sev : 'INFO';
     const bytes = e.bytes_transferred ? (e.bytes_transferred / 1024).toFixed(2) + ' KB' : '—';
     return `<tr>
-      <td><code style="color:var(--cyan)">${(e.event_id||'').slice(0,12)}…</code></td>
+      <td><code style="color:var(--cyan)">${escapeHTML((e.event_id||'').slice(0,12))}…</code></td>
       <td>${ts}</td>
-      <td><span class="tag tag-source">${e.log_source||'—'}</span></td>
-      <td><span class="sev-chip sev-${sev}">${sev}</span></td>
-      <td>${e.username||'—'}</td>
-      <td>${e.source_ip||'—'}</td>
-      <td>${e.destination_ip||'—'}${e.destination_port?':'+e.destination_port:''}</td>
-      <td>${e.action_type||'—'}</td>
+      <td><span class="tag tag-source">${escapeHTML(e.log_source||'—')}</span></td>
+      <td><span class="sev-chip sev-${sevClass}">${escapeHTML(sev)}</span></td>
+      <td>${escapeHTML(e.username||'—')}</td>
+      <td>${escapeHTML(e.source_ip||'—')}</td>
+      <td>${escapeHTML(e.destination_ip||'—')}${e.destination_port?':'+escapeHTML(e.destination_port):''}</td>
+      <td>${escapeHTML(e.action_type||'—')}</td>
       <td>${bytes}</td>
     </tr>`;
   }).join('');
