@@ -509,12 +509,17 @@ function escapeHTML(value) {
 let incidents = [], selectedId = null, cfrChart = null;
 
 // ── Stats ──────────────────────────────────────────────────────────────────
+// Polling responses can arrive out of order on a slow backend.
+let statsRefreshGeneration = 0;
+
 async function loadStats() {
+  const generation = ++statsRefreshGeneration;
   const badge = document.getElementById('backend-badge');
   try {
     const response = await fetch('/api/stats');
     if (!response.ok) throw new Error('Unable to load stats');
     const s = await response.json();
+    if (generation !== statsRefreshGeneration) return;
     document.getElementById('stat-incidents').textContent = s.total_incidents;
     document.getElementById('stat-cfr').textContent = s.avg_cfr_score.toFixed(2);
     document.getElementById('stat-events').textContent = Number(s.total_events).toLocaleString();
@@ -522,6 +527,7 @@ async function loadStats() {
     badge.textContent = s.persistence_backend;
     badge.className = 'backend-badge' + (s.persistence_backend === 'Elasticsearch' ? ' es' : '');
   } catch {
+    if (generation !== statsRefreshGeneration) return;
     for (const id of ['stat-incidents', 'stat-cfr', 'stat-events', 'stat-stages']) {
       document.getElementById(id).textContent = '—';
     }
