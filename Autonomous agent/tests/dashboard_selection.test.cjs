@@ -39,6 +39,7 @@ function createDashboard() {
   return {
     sandbox, nodes, pending,
     list(ids) { refresh = { ok: true, json: async () => ids.map(incident) }; },
+    setIncidents(values) { refresh = { ok: true, json: async () => values }; },
     fail() { refresh = { ok: false, status: 503 }; },
     destroyed() { return destroyed; },
     finish(index, content) {
@@ -110,4 +111,31 @@ test('a stale click for a missing incident does not cancel the current selection
   await selection;
   assert.equal(nodes.get('tab-playbook').visible, 'Original playbook');
   assert.match(nodes.get('incident-list').visible, /incident-card active" data-incident-id="demo-a"/);
+});
+
+test('refresh updates the selected incident evidence and scores without cancelling its playbook', async () => {
+  const demo = createDashboard();
+  const { sandbox, nodes } = demo;
+  await sandbox.loadIncidents();
+  const selection = sandbox.selectIncident('demo-a');
+  assert.match(nodes.get('tab-cfr').visible, /3\.00/);
+  assert.match(nodes.get('tab-evidence').visible, /No events linked/);
+
+  demo.setIncidents([
+    { incident_id: 'demo-a', cfr_score: 5, entities: ['demo-user'],
+      events: [{ event_id: 'demo-event', action_type: 'demo-observation' }] },
+  ]);
+  await sandbox.loadIncidents();
+  assert.match(nodes.get('incident-list').visible, /5\.00/);
+  assert.match(nodes.get('tab-cfr').visible, /5\.00/);
+  assert.match(nodes.get('tab-evidence').visible, /demo-observation/);
+  assert.equal(demo.destroyed(), 1, 'replace the chart for changed score data');
+
+  // Repeating an unchanged snapshot must not recreate the chart or playbook.
+  await sandbox.loadIncidents();
+  assert.equal(demo.destroyed(), 1);
+  assert.equal(demo.pending.length, 1);
+  demo.finish(0, 'Current playbook');
+  await selection;
+  assert.equal(nodes.get('tab-playbook').visible, 'Current playbook');
 });

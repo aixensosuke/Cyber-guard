@@ -547,9 +547,20 @@ async function loadIncidents() {
     const next = await response.json();
     if (!Array.isArray(next)) throw new Error('Expected incident list');
     if (generation !== incidentRefreshGeneration) return;
+    const previous = incidents.find(inc => inc.incident_id === selectedId);
     incidents = next;
-    if (selectedId !== null && !incidents.some(inc => inc.incident_id === selectedId)) {
-      clearSelection('This incident is no longer in the current list.');
+    if (selectedId !== null) {
+      const current = incidents.find(inc => inc.incident_id === selectedId);
+      if (!current) {
+        clearSelection('This incident is no longer in the current list.');
+      } else {
+        // Keep the detail panels consistent with the latest accepted snapshot.
+        // Do not reset an unchanged chart or restart the independent playbook request.
+        if (!previous || cfrSnapshot(previous) !== cfrSnapshot(current)) renderCFR(current);
+        if (!previous || JSON.stringify(previous.events || []) !== JSON.stringify(current.events || [])) {
+          renderEvidence(current);
+        }
+      }
     }
     renderList();
     document.getElementById('inc-count').textContent = incidents.length;
@@ -654,6 +665,12 @@ async function selectIncident(id) {
 }
 
 // ── CFR tab ────────────────────────────────────────────────────────────────
+function cfrSnapshot(inc) {
+  return JSON.stringify([
+    inc.cfr_score, inc.cfr_breakdown, inc.highest_mitre_stage, (inc.entities || []).length,
+  ]);
+}
+
 function renderCFR(inc) {
   const bd    = inc.cfr_breakdown || {};
   const score = inc.cfr_score || 0;
