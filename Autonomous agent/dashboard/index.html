@@ -217,6 +217,8 @@
       background: var(--surface2);
       border: 1px solid var(--border);
       cursor: pointer;
+      font: inherit; color: inherit; text-align: left;
+      flex: 0 0 auto; width: 100%;
       transition: var(--transition);
       position: relative; overflow: hidden;
     }
@@ -230,6 +232,10 @@
       background: var(--surface3);
       border-color: var(--border2);
       transform: translateX(3px);
+    }
+    .incident-card:focus-visible, .incident-list:focus-visible {
+      outline: 2px solid var(--cyan);
+      outline-offset: -2px;
     }
     .incident-card.active {
       background: rgba(56,189,248,.05);
@@ -448,7 +454,7 @@
         <div class="panel-title">🔍 Detected Incidents</div>
         <div class="inc-count-badge" id="inc-count">0</div>
       </div>
-      <div class="incident-list" id="incident-list">
+      <div class="incident-list" id="incident-list" tabindex="-1">
         <div class="spinner"></div>
       </div>
     </div>
@@ -569,15 +575,27 @@ async function loadIncidents() {
     incidents = [];
     if (selectedId !== null) clearSelection('The incident list is unavailable.');
     document.getElementById('inc-count').textContent = '—';
-    document.getElementById('incident-list').innerHTML =
+    const list = document.getElementById('incident-list');
+    const restoreFocus = focusedIncidentId() !== undefined;
+    list.innerHTML =
       `<div style="padding:24px;color:var(--rose);font-size:12px">Failed to load incidents.</div>`;
+    if (restoreFocus) list.focus({ preventScroll: true });
   }
+}
+
+// Polling rebuilds the list. Preserve keyboard focus unless the user is elsewhere.
+function focusedIncidentId() {
+  const active = document.activeElement;
+  const card = [...document.querySelectorAll('#incident-list .incident-card')].find(item => item === active);
+  return card?.dataset.incidentId;
 }
 
 function renderList() {
   const el = document.getElementById('incident-list');
+  const focusedId = focusedIncidentId();
   if (!incidents.length) {
     el.innerHTML = `<div class="empty-state" style="height:180px"><div class="empty-icon">📭</div><div class="empty-text">No incidents detected</div></div>`;
+    if (focusedId !== undefined) el.focus({ preventScroll: true });
     return;
   }
   el.innerHTML = incidents.map(inc => {
@@ -591,25 +609,30 @@ function renderList() {
       : '';
     const active = inc.incident_id === selectedId ? 'active' : '';
     return `
-      <div class="incident-card ${active}" data-incident-id="${escapeHTML(inc.incident_id)}">
-        <div class="inc-top">
-          <div class="inc-id">${escapeHTML(inc.incident_id)}</div>
-          <div class="inc-time">${ts}</div>
-        </div>
-        <div class="cfr-row">
-          <div class="cfr-sev" style="color:${color}">${cfrLabel(cfr)}</div>
-          <div class="cfr-track"><div class="cfr-fill" style="width:${pct}%;background:${color}"></div></div>
-          <div class="cfr-num" style="color:${color}">${cfr.toFixed(2)}</div>
-        </div>
-        <div class="tag-row">
+      <button type="button" class="incident-card ${active}" data-incident-id="${escapeHTML(inc.incident_id)}" aria-pressed="${inc.incident_id === selectedId}">
+        <span class="inc-top">
+          <span class="inc-id">${escapeHTML(inc.incident_id)}</span>
+          <span class="inc-time">${ts}</span>
+        </span>
+        <span class="cfr-row">
+          <span class="cfr-sev" style="color:${color}">${cfrLabel(cfr)}</span>
+          <span class="cfr-track"><span class="cfr-fill" style="display:block;width:${pct}%;background:${color}"></span></span>
+          <span class="cfr-num" style="color:${color}">${cfr.toFixed(2)}</span>
+        </span>
+        <span class="tag-row">
           <span class="tag tag-mitre">⚔️ ${escapeHTML(stage)}</span>
           ${ents.map(e => `<span class="tag tag-entity">${escapeHTML(e)}</span>`).join('')}
-        </div>
-      </div>`;
+        </span>
+      </button>`;
   }).join('');
-  document.querySelectorAll('#incident-list .incident-card').forEach(card => {
+  const cards = [...document.querySelectorAll('#incident-list .incident-card')];
+  cards.forEach(card => {
     card.addEventListener('click', () => selectIncident(card.dataset.incidentId));
   });
+  if (focusedId !== undefined) {
+    const replacement = cards.find(card => card.dataset.incidentId === focusedId);
+    (replacement || el).focus({ preventScroll: true });
+  }
 }
 
 // ── Select incident ────────────────────────────────────────────────────────
