@@ -97,3 +97,49 @@ test('a late playbook response cannot replace a newer selection', async () => {
   await currentB;
   assert.equal(panel.visible, 'Could not load the playbook.');
 });
+
+test('playbook panel distinguishes a missing playbook from a service failure and allows a retry', async () => {
+  const html = readFileSync(path.join(__dirname, '../dashboard/index.html'), 'utf8');
+  const script = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
+    .map(match => match[1]).find(part => part.includes('async function selectIncident'));
+  const nodes = new Map(['clock', 'backend-badge', 'stat-incidents', 'stat-cfr', 'stat-events',
+    'stat-stages', 'incident-list', 'inc-count', 'tab-cfr', 'tab-evidence', 'tab-playbook']
+    .map(id => [id, {
+      replaceChildren(child) { this.visible = child.textContent; },
+      set innerHTML(value) { this.visible = value; },
+      set textContent(value) { this.visible = value; },
+    }]));
+  let playbook = { ok: false, status: 404 };
+  const sandbox = {
+    document: {
+      getElementById: id => nodes.get(id),
+      querySelectorAll: () => [],
+      createElement: tagName => ({ tagName }),
+    },
+    fetch: async url => {
+      if (url === '/api/stats') return { ok: false };
+      if (url === '/api/incidents') {
+        return { ok: true, json: async () => [{ incident_id: 'demo-retry' }] };
+      }
+      assert.equal(url, '/api/incidents/demo-retry/playbook');
+      return playbook;
+    },
+    setInterval: () => {},
+  };
+  runInNewContext(script, sandbox);
+  await sandbox.loadIncidents();
+  const panel = nodes.get('tab-playbook');
+
+  await sandbox.selectIncident('demo-retry');
+  assert.match(panel.visible, /No playbook generated/);
+
+  for (const status of [500, 503, 403]) {
+    playbook = { ok: false, status };
+    await sandbox.selectIncident('demo-retry');
+    assert.equal(panel.visible, 'Could not load the playbook.');
+  }
+
+  playbook = { ok: true, json: async () => ({ playbook_content: 'Recovered synthetic playbook' }) };
+  await sandbox.selectIncident('demo-retry');
+  assert.equal(panel.visible, 'Recovered synthetic playbook');
+});

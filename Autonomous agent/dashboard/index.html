@@ -677,9 +677,12 @@ async function selectIncident(id) {
         fallback.textContent = md;
         panel.replaceChildren(fallback);
       }
-    } else {
+    } else if (res.status === 404) {
       document.getElementById('tab-playbook').innerHTML =
         `<div class="playbook-wrap" style="color:var(--text-muted)">No playbook generated for this incident yet.</div>`;
+    } else {
+      // A backend outage is not evidence that a playbook does not exist.
+      throw new Error('Unable to load the playbook');
     }
   } catch(e) {
     if (request !== playbookRequest) return;
