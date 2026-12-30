@@ -90,8 +90,24 @@ def _load_incidents(es) -> Tuple[List[Dict[str, Any]], str]:
     return results, "SQLite"
 
 
+def _bounded_score(value: Any, maximum: float = 10) -> Optional[float]:
+    # JSON booleans and numeric-looking strings are not measurements.
+    if type(value) in (int, float) and 0 <= value <= maximum and math.isfinite(value):
+        return value
+    return None
+
+
 def get_incidents() -> List[Dict[str, Any]]:
     incidents, _ = _load_incidents(_get_es_client())
+    # Invalid persisted CFR values must not prevent the other incidents from
+    # being serialized as JSON. Leave the stored records themselves unchanged.
+    for incident in incidents:
+        incident["cfr_score"] = _bounded_score(incident.get("cfr_score"))
+        breakdown = incident.get("cfr_breakdown")
+        if isinstance(breakdown, dict):
+            incident["cfr_breakdown"] = {
+                key: _bounded_score(value, 1) for key, value in breakdown.items()
+            }
     return incidents
 
 
@@ -128,12 +144,9 @@ def get_stats() -> Dict[str, Any]:
     es = _get_es_client()
     incidents, incident_backend = _load_incidents(es)
     total = len(incidents)
-    scores = [inc.get("cfr_score") for inc in incidents]
-    valid_scores = [
-        score for score in scores
-        if type(score) in (float, int) and math.isfinite(score)
-    ]
-    avg_cfr = round(sum(valid_scores) / len(valid_scores), 2) if valid_scores else 0
+    scores = [_bounded_score(inc.get("cfr_score")) for inc in incidents]
+    valid_scores = [score for score in scores if score is not None]
+    avg_cfr = round(sum(valid_scores) / len(valid_scores), 2) if valid_scores else None
     stages = {}
     for inc in incidents:
         stage = inc.get("highest_mitre_stage", "Unknown")

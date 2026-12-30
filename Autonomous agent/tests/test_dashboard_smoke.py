@@ -131,3 +131,56 @@ def test_dashboard_serves_the_requested_sqlite_playbook(monkeypatch, tmp_path):
         missing = client.get("/api/incidents/demo-missing/playbook")
         assert missing.status_code == 404
         assert missing.json() == {"detail": "Playbook not found"}
+
+
+def test_dashboard_average_distinguishes_no_scores_from_zero(monkeypatch, tmp_path):
+    db_path = tmp_path / "score-metadata.db"
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute("CREATE TABLE incidents (cfr_score)")
+        db.executemany(
+            "INSERT INTO incidents VALUES (?)",
+            [(None,), ("malformed",), (-1,), (11,), (float("inf"),)],
+        )
+        db.commit()
+    monkeypatch.setattr(server, "_get_es_client", lambda: None)
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+    with TestClient(server.app) as client:
+        missing = client.get("/api/stats")
+        assert missing.status_code == 200
+        assert missing.json()["total_incidents"] == 5
+        assert missing.json()["avg_cfr_score"] is None
+        incidents = client.get("/api/incidents")
+        assert incidents.status_code == 200
+        assert len(incidents.json()) == 5
+        assert all(incident["cfr_score"] is None for incident in incidents.json())
+
+        with closing(sqlite3.connect(db_path)) as db:
+            db.execute("INSERT INTO incidents VALUES (0)")
+            db.commit()
+        measured = client.get("/api/stats")
+        assert measured.status_code == 200
+        assert measured.json()["total_incidents"] == 6
+        assert measured.json()["avg_cfr_score"] == 0
+
+
+
+def test_dashboard_normalizes_invalid_breakdown_without_modifying_storage(monkeypatch, tmp_path):
+    db_path = tmp_path / "score-breakdown.db"
+    details = '{"cfr_breakdown": {"anomaly_score_avg": 0, "ueba_deviation_max": "0.7", "entity_tier_weight": Infinity}}'
+    with closing(sqlite3.connect(db_path)) as db:
+        db.execute("CREATE TABLE incidents (cfr_score, details)")
+        db.execute("INSERT INTO incidents VALUES (?, ?)", (0, details))
+        db.commit()
+    monkeypatch.setattr(server, "_get_es_client", lambda: None)
+    monkeypatch.setattr(server.Config, "SQLITE_PATH", db_path)
+
+    with TestClient(server.app) as client:
+        response = client.get("/api/incidents")
+        assert response.status_code == 200
+        assert response.json()[0]["cfr_score"] == 0
+        assert response.json()[0]["cfr_breakdown"] == {
+            "anomaly_score_avg": 0, "ueba_deviation_max": None, "entity_tier_weight": None,
+        }
+
+    with closing(sqlite3.connect(db_path)) as db:
+        assert db.execute("SELECT details FROM incidents").fetchone()[0] == details

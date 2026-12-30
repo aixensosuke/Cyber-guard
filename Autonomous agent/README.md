@@ -31,6 +31,8 @@ python dashboard/server.py
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080). The dashboard listens only on your own computer and can open before the demo has generated any incidents. Run the synthetic pipeline first if you want to see demo results.
 
+Missing or invalid CFR measurements are displayed as unscored, not low severity. The local stats API returns a null average when no valid CFR scores exist; an actual score of zero is still displayed as 0.00.
+
 When browser libraries cannot load, incident evidence and numeric score cards remain visible, and the playbook is shown as plain text instead of formatted Markdown. The radar chart is optional.
 
 ## Run the dashboard JavaScript regression tests
