@@ -106,6 +106,11 @@ class CyberGuardDB:
         return self.save_events([event])
 
     def save_events(self, events: List[CanonicalEvent]) -> bool:
+        """Return True only when every event was saved.
+
+        SQLite batches are transactional; Elasticsearch bulk writes can be
+        partially applied even when this method returns False.
+        """
         if not events:
             return True
             
@@ -115,7 +120,12 @@ class CyberGuardDB:
                 for event in events:
                     operations.append({"index": {"_index": "cg-events", "_id": event.event_id}})
                     operations.append(event.to_dict())
-                self.es_client.bulk(operations=operations)
+                response = self.es_client.bulk(operations=operations)
+                # The bulk request itself can succeed while individual items
+                # fail. Do not claim the entire batch was persisted in that case.
+                if response["errors"]:
+                    logger.error("Elasticsearch bulk save had failed items", count=len(events))
+                    return False
                 logger.info("Saved events to Elasticsearch", count=len(events))
                 return True
             except Exception as e:
@@ -133,10 +143,12 @@ class CyberGuardDB:
                     )
                     for e in events
                 ]
-                cursor.executemany("""
-                    INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, data)
-                self.sqlite_conn.commit()
+                # Commit the whole batch or roll it back if a row fails.
+                # Otherwise a later save may commit a failed batch's earlier rows.
+                with self.sqlite_conn:
+                    cursor.executemany("""
+                        INSERT OR REPLACE INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, data)
                 logger.info("Saved events to SQLite", count=len(events))
                 return True
             except Exception as e:

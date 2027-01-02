@@ -67,8 +67,10 @@ def main():
     db = CyberGuardDB()
     db.initialize_storage()
     
-    # Save all events to database
-    db.save_events(all_events)
+    # Do not continue detection and claim success with incomplete event storage.
+    if not db.save_events(all_events):
+        db.close()
+        raise RuntimeError("Event persistence failed; pipeline stopped before detection")
 
     # ----------------------------------------------------
     # LAYER 3 & 4: Anomaly Detection & UEBA Profiling
